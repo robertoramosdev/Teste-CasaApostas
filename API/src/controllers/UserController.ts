@@ -10,7 +10,6 @@ export class UserController {
   }
 
   async getAll(req: Request, res: Response) {
-    // Captura parâmetros da query: ex: /users?page=1&limit=5
     const page = Number(req.query.page) || 1;
     const limit = Number(req.query.limit) || 10;
 
@@ -28,6 +27,15 @@ export class UserController {
     const id = req.params.id as string;
     const user = await userService.update(id, req.body);
     return res.json(user);
+  }
+
+  async updatePassword(req: Request, res: Response) {
+    const id = req.user.id; 
+    const { currentPassword, newPassword } = req.body;
+    console.log('aqui')
+    await userService.updatePassword(id, currentPassword, newPassword);
+
+    return res.status(204).send();
   }
 
   async delete(req: Request, res: Response) {
