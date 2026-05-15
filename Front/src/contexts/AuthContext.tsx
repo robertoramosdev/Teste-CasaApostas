@@ -2,7 +2,6 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { api } from "../lib/api";
 import type { User as APIUser } from "../types/api";
 
-// Definimos o tipo de usuário que o FRONT-END espera (com o avatar)
 export type User = APIUser & {
   avatar: string;
   role: string;
@@ -14,6 +13,7 @@ type AuthCtx = {
   register: (data: any) => Promise<void>;
   logout: () => void;
   updateProfile: (data: Partial<User>) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 };
 
 const Ctx = createContext<AuthCtx | null>(null);
@@ -21,8 +21,7 @@ const Ctx = createContext<AuthCtx | null>(null);
 const SESSION_KEY = "@nexus.session";
 const TOKEN_KEY = "@CDA:token";
 
-// Função auxiliar para gerar a URL do avatar baseada no nome
-const generateAvatar = (name: string) => 
+const generateAvatar = (name: string) =>
   `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(name)}`;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -60,7 +59,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const response = await api.post("/auth/login", { email, password });
     const { token, user: userData } = response.data;
 
-    // Injetamos o avatar dinâmico no objeto que veio da API
     const userWithAvatar: User = {
       ...userData,
       avatar: generateAvatar(userData.name)
@@ -71,11 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const register: AuthCtx["register"] = async (data) => {
-    // 1. Cria o usuário no banco (a API não recebe o campo avatar)
     await api.post("/users", data);
-    
-    // 2. Após criar, fazemos o login automático para pegar o Token e os dados
-    // Isso garante a mesma UX do seu mock (registrou -> já caiu no dashboard)
     await login(data.email, data.password);
   };
 
@@ -86,18 +80,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateProfile: AuthCtx["updateProfile"] = async (data) => {
     if (!user) return;
     const response = await api.put(`/users/${user.id}`, data);
-    
-    // Ao atualizar, mantemos o avatar dinâmico (caso o nome mude)
+
     setUser({
       ...response.data,
       avatar: generateAvatar(response.data.name)
     });
   };
 
+  const changePassword: AuthCtx["changePassword"] = async (currentPassword, newPassword) => {
+    if (!user) return;
+
+    await api.patch("/users/password", {
+      currentPassword,
+      newPassword,
+    });
+  };
+
   if (!isInitialized) return null;
 
   return (
-    <Ctx.Provider value={{ user, login, register, logout, updateProfile }}>
+    <Ctx.Provider value={{
+      user,
+      login,
+      register,
+      logout,
+      updateProfile,
+      changePassword
+    }}>
       {children}
     </Ctx.Provider>
   );

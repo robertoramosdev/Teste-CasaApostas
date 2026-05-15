@@ -14,5 +14,6 @@ userRoutes.get('/', resolve(userController.getAll));
 userRoutes.get('/:id', resolve(userController.getById));
 userRoutes.put('/:id', resolve(userController.update));
 userRoutes.delete('/:id', resolve(userController.delete));
+userRoutes.patch('/password', authMiddleware, userController.updatePassword);
 
 export { userRoutes };

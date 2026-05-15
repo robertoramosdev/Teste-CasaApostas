@@ -1,12 +1,11 @@
 import { prisma } from "../lib/prisma";
 import { AppError } from "../errors/AppError";
-import { hash } from "bcrypt";
+import { compare, hash } from "bcrypt";
 import { paginate, type PaginatedResult } from "../utils/paginate";
 import type { PageOptionsDTO } from "../dtos/PageOptionsDTO";
 import type { CreateUserDTO, UpdateUserDTO } from "../dtos/UserDTO";
 import type { User } from "../generated/prisma/client";
 
-// Tipo auxiliar para retornar usuários sem o campo password
 type UserWithoutPassword = Omit<User, 'password'>;
 
 export class UserService {
@@ -37,12 +36,13 @@ export class UserService {
       prisma.user.findMany({
         skip,
         take: options.limit,
-        select: { 
-          id: true, 
-          name: true, 
-          email: true, 
+        select: {
+          id: true,
+          name: true,
+          email: true,
           role: true,
-          createdAt: true 
+          createdAt: true,
+          avatar: true
         },
         orderBy: {
           createdAt: 'desc'
@@ -55,14 +55,15 @@ export class UserService {
   }
 
   async findById(id: string): Promise<UserWithoutPassword> {
-    const user = await prisma.user.findUnique({ 
+    const user = await prisma.user.findUnique({
       where: { id },
       select: {
         id: true,
         name: true,
         email: true,
         role: true,
-        createdAt: true
+        createdAt: true,
+        avatar: true
       }
     });
 
@@ -76,23 +77,64 @@ export class UserService {
   async update(id: string, data: UpdateUserDTO): Promise<User> {
     await this.findById(id);
 
-    const updateData = { ...data };
+    const { name, email, role } = data;
 
-    if (updateData.password) {
-      updateData.password = await hash(updateData.password, 10);
+    const updateData: any = {};
+
+    if (name) updateData.name = name;
+    if (email) updateData.email = email;
+    if (role) updateData.role = role;
+
+    try {
+      return await prisma.user.update({
+        where: { id },
+        data: updateData
+      });
+    } catch (error) {
+      console.error("Erro Prisma Update:", error);
+      throw error;
     }
-
-    return await prisma.user.update({ 
-      where: { id }, 
-      data: updateData 
-    });
   }
-
   async delete(id: string): Promise<void> {
     await this.findById(id);
 
-    await prisma.user.delete({ 
-      where: { id } 
+    await prisma.user.delete({
+      where: { id }
     });
   }
+
+  async updatePassword(id: string, currentPassword: string, newPassword: string): Promise<void> {
+    const user = await prisma.user.findUnique({
+      where: { id }
+    });
+
+    if (!user) {
+      throw new AppError("Usuário não encontrado.", 404);
+    }
+
+    // 2. Verifica se a senha atual está correta
+    const passwordMatch = await compare(currentPassword, user.password);
+
+    if (!passwordMatch) {
+      throw new AppError("A senha atual está incorreta.", 401);
+    }
+
+    // 3. Verifica se a nova senha não é igual a antiga (opcional, mas recomendado)
+    const isSamePassword = await compare(newPassword, user.password);
+    if (isSamePassword) {
+      throw new AppError("A nova senha não pode ser igual à anterior.", 400);
+    }
+
+    // 4. Gera o hash da nova senha
+    const hashedNewPassword = await hash(newPassword, 10);
+
+    // 5. Atualiza no banco
+    await prisma.user.update({
+      where: { id },
+      data: {
+        password: hashedNewPassword
+      }
+    });
+  }
+
 }
